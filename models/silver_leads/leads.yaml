@@ -1,0 +1,126 @@
+load_strategy: FULL
+
+quality:
+  - type: nullness
+    column: lead_id
+    max: 0
+    severity: ERROR
+
+  - type: uniqueness
+    columns: [lead_id]
+    max: 0
+    severity: ERROR
+
+  - type: custom_sql
+    name: lead_identity_correspondence
+    sql: |
+      WITH expected AS (
+          SELECT system_lead_id AS lead_id, system_client_id AS source_client_id
+          FROM bronze.alleva_leads
+      ),
+      differences AS (
+          (SELECT lead_id, source_client_id FROM silver_leads.leads
+           EXCEPT ALL SELECT lead_id, source_client_id FROM expected)
+          UNION ALL
+          (SELECT lead_id, source_client_id FROM expected
+           EXCEPT ALL SELECT lead_id, source_client_id FROM silver_leads.leads)
+      )
+
+      SELECT count(*) FROM differences
+    expectations:
+      - operator: eq
+        value: 0
+    severity: ERROR
+
+  - type: custom_sql
+    name: is_deleted_source_domain
+    sql: |
+      SELECT count(*)
+      FROM bronze.alleva_leads
+      WHERE is_deleted NOT IN (0, 1)
+    expectations:
+      - operator: eq
+        value: 0
+    severity: ERROR
+
+  - type: custom_sql
+    name: completed_bps_source_domain
+    sql: |
+      SELECT count(*)
+      FROM bronze.alleva_leads
+      WHERE completed_bps NOT IN (0, 1)
+    expectations:
+      - operator: eq
+        value: 0
+    severity: ERROR
+
+  - type: nullness
+    column: is_client
+    max: 0
+    severity: ERROR
+
+  - type: nullness
+    column: created_date
+    max: 0
+    severity: ERROR
+
+  - type: custom_sql
+    name: clients_missing_source_client_id
+    sql: |
+      SELECT count(*)
+      FROM silver_leads.leads
+      WHERE is_client = TRUE AND source_client_id IS NULL
+    expectations:
+      - operator: eq
+        value: 0
+    severity: WARNING
+
+  - type: custom_sql
+    name: duplicate_source_client_ids
+    sql: |
+      SELECT count(*)
+      FROM (
+          SELECT source_client_id
+          FROM silver_leads.leads
+          WHERE source_client_id IS NOT NULL
+          GROUP BY source_client_id
+          HAVING count(*) > 1
+      ) AS duplicates
+    expectations:
+      - operator: eq
+        value: 0
+    severity: WARNING
+
+  - type: custom_sql
+    name: lead_full_name_required
+    sql: |
+      SELECT count(*)
+      FROM silver_leads.leads
+      WHERE lead_full_name IS NULL OR trim(lead_full_name) = ''
+    expectations:
+      - operator: eq
+        value: 0
+    severity: WARNING
+
+  - type: custom_sql
+    name: lead_date_timestamp_consistency
+    sql: |
+      SELECT count(*)
+      FROM bronze.alleva_leads
+      WHERE created_date IS DISTINCT FROM created_time::DATE
+         OR last_modified_date IS DISTINCT FROM last_modified_time::DATE
+    expectations:
+      - operator: eq
+        value: 0
+    severity: WARNING
+
+  - type: custom_sql
+    name: lead_modification_before_creation
+    sql: |
+      SELECT count(*)
+      FROM silver_leads.leads
+      WHERE last_modified_time < created_time
+    expectations:
+      - operator: eq
+        value: 0
+    severity: WARNING
