@@ -1,3 +1,4 @@
+materialization: view
 load_strategy: FULL
 
 quality:
