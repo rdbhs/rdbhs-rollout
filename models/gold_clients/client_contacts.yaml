@@ -1,0 +1,8 @@
+materialization: view
+load_strategy: FULL
+
+quality:
+  - type: nullness
+    column: client_id
+    max: 0
+    severity: ERROR
