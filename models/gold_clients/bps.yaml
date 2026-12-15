@@ -1,0 +1,8 @@
+materialization: view
+load_strategy: FULL
+
+quality:
+  - type: nullness
+    column: lead_id
+    severity: WARNING
+    max: 0
